@@ -269,7 +269,7 @@ h3,h2{text-transform:uppercase;letter-spacing:.02em}.avatar{font-style:italic}
 </div>
 
 <div class="wrap" id="v-stats" style="display:none">
-  <div class="seg" id="finSeg" style="display:none;margin-bottom:8px"><button class="on" data-f="sales">Продажи</button><button data-f="settle">Расчёты</button><button data-f="partners">Партнёры</button></div>
+  <div class="seg" id="finSeg" style="display:none;margin-bottom:8px"><button class="on" data-f="sales">Продажи</button><button data-f="settle">Расчёты</button><button data-f="analytics">Аналитика</button><button data-f="partners">Партнёры</button></div>
   <div class="pbar" id="sPeriod"><div class="prow"><span class="chip" data-p="today">Сегодня</span><span class="chip" data-p="yest">Вчера</span><span class="chip" data-p="7">7 дней</span><span class="chip more-btn" data-more>Ещё ▾</span></div><div class="pmenu"><div class="pg"><span class="chip" data-p="month">Этот месяц</span><span class="chip" data-p="pmonth">Прошлый месяц</span><span class="chip" data-p="30">30 дней</span><span class="chip" data-p="custom">Свой период…</span></div><div class="pcustom"><input class="inp" type="date" id="sFrom"><input class="inp" type="date" id="sTo"></div></div></div>
   <div id="statsBody"></div>
 </div>
@@ -328,6 +328,14 @@ h3,h2{text-transform:uppercase;letter-spacing:.02em}.avatar{font-style:italic}
   <div class="acts"><button class="btn" id="payCancel">Отмена</button></div>
 </div></div>
 
+<div class="modal" id="adjModal"><div class="sheet">
+  <h2>Кому и за какую дату засчитать</h2>
+  <div class="lbl" id="adjInfo">Дописанные по складу продажи (без заказов) считаются менеджеру, который работал в городе в выбранную дату, либо тому, кого выберешь явно.</div>
+  <div class="lbl">Дата продажи</div><input class="inp" type="date" id="adjDate" style="width:100%">
+  <div class="lbl" style="margin-top:8px">Менеджер</div>
+  <div class="chips wrapchips" id="adjMgr"></div>
+  <div class="acts"><button class="btn" id="adjCancel">Отмена</button><button class="btn main" id="adjSave">Сохранить</button></div>
+</div></div>
 <div class="modal" id="sbModal"><div class="sheet">
   <h2>Кто продал заказ</h2>
   <div class="lbl" id="sbInfo"></div>
@@ -637,8 +645,9 @@ $('emSave').onclick = async () => {
 // ---------- бухгалтерия ----------
 let SPERIOD = 'today';
 async function loadStats(){
-  const adm = !!(ME && ME.admin); $('sPeriod').style.display = adm && FSEG === 'settle' ? 'none' : '';
+  const adm = !!(ME && ME.admin); $('sPeriod').style.display = adm && (FSEG === 'settle' || FSEG === 'analytics') ? 'none' : '';
   if(adm && FSEG === 'settle') return loadSettle();
+  if(adm && FSEG === 'analytics') return loadAnalytics();
   if(adm && FSEG === 'partners') return loadPartners();
   const [f, t] = periodRange(SPERIOD, 'sFrom', 'sTo');
   const p = {from: f || 1, to: t || Date.now() + 86400000}; if(CITY) p.city = CITY;
@@ -712,7 +721,7 @@ async function loadBatches(){
     h += `<div class="legend" style="margin:0 2px 8px"><span>пришло <b>${t.received}</b></span><span>продано <b>${t.sold}</b></span><span>себе <b>${t.self}</b></span><span>остаток <b>${t.left}</b></span></div>`;
     if(cb.batches.length) h += `<button class="btn" style="width:100%;margin-bottom:8px" data-sync="${cb.city}">🔄 Сверить со складом</button>`;
     h += cb.batches.length ? cb.batches.map(b => bCard(b, true, false)).join('') : '<div class="empty" style="padding:18px">Партий пока нет.<br>Запиши первую — и увидишь, сколько продано.</div>';
-    if((cb.adjustments || []).length) h += `<div class="lbl" style="margin-top:6px">Дописано по складу вручную (нет в заказах бота):</div><div class="tbl">${cb.adjustments.map(a => `<div class="r" style="grid-template-columns:1.8fr .4fr .5fr"><div>${esc(a.product)}<span class="sm">${esc(a.flavor)} · ${esc(a.by)}</span></div><div>${a.qty}</div><div><button class="btn sm bad" data-unsync="${a.id}">Убрать</button></div></div>`).join('')}</div>`;
+    if((cb.adjustments || []).length) h += `<div class="lbl" style="margin-top:6px">Дописано по складу вручную (нет в заказах бота):</div><div class="tbl">${cb.adjustments.map(a => `<div class="r" style="grid-template-columns:1.8fr .4fr .5fr"><div>${esc(a.product)}<span class="sm">${esc(a.flavor)} · ${esc(a.by)} · ${a.sold_ts ? 'продано ' + new Date(a.sold_ts).toLocaleDateString('ru-RU') : 'записано ' + new Date(a.at).toLocaleDateString('ru-RU')}${a.manager_id ? ' · ' + esc(((ME.managers || []).find(m => m.id === a.manager_id) || {}).name || 'id ' + a.manager_id) : ''}</span></div><div>${a.qty}</div><div style="white-space:nowrap">${BADMIN ? `<button class="btn sm" data-adj="${a.id}" data-m="${esc(a.manager_id || '')}" data-t="${a.sold_ts || a.at || ''}">✎</button> ` : ''}<button class="btn sm bad" data-unsync="${a.id}">Убрать</button></div></div>`).join('')}</div>`;
     if(cb.unassigned.length) h += `<div class="lbl" style="margin-top:6px">Продано не из записанных партий:</div><div class="tbl">${cb.unassigned.map(u => `<div class="r" style="grid-template-columns:1.8fr .5fr .5fr"><div>${esc(u.product)}<span class="sm">${esc(u.flavor)}</span></div><div>${u.sold}</div><div>${u.self ? u.self + '🏷' : ''}</div></div>`).join('')}</div>`;
   });
   $('batchBody').innerHTML = h;
@@ -732,6 +741,17 @@ $('batchBody').addEventListener('click', async e => {
   if(e.target.closest('[data-del]')){ if(!confirm('Удалить поставку от ' + fdate(b.date) + '? Продажи пересчитаются.')) return; const j = await api('batch_delete', {}, {id: b.id}); toast(j.ok ? 'Удалено' : (j.error || 'Ошибка'), !j.ok); loadBatches(); }
 });
 // ---------- сверка со складом (вручную) ----------
+let ADJ = null, ADJM = '';
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-adj]'); if(!b) return;
+  ADJ = Number(b.dataset.adj); ADJM = b.dataset.m || '';
+  $('adjDate').value = b.dataset.t ? new Date(Number(b.dataset.t)).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10);
+  paintAdjM(); $('adjModal').classList.add('on');
+});
+function paintAdjM(){ $('adjMgr').innerHTML = '<span class="chip ' + (ADJM ? '' : 'on') + '" data-am="">По дате (менеджер города)</span>' + (ME.managers || []).map(m => `<span class="chip ${ADJM === m.id ? 'on' : ''}" data-am="${esc(m.id)}">${esc(m.name)}</span>`).join(''); }
+$('adjMgr').addEventListener('click', e => { const c = e.target.closest('[data-am]'); if(c){ ADJM = c.dataset.am; paintAdjM(); } });
+$('adjCancel').onclick = () => $('adjModal').classList.remove('on');
+$('adjSave').onclick = async () => { const j = await api('adjust_set', {}, {id: ADJ, manager_id: ADJM, date: $('adjDate').value}); if(j.ok){ $('adjModal').classList.remove('on'); haptic('success'); toast('Сохранено'); loadBatches(); } else toast(j.error || 'Ошибка', true); };
 let SYNC = {city: '', rows: []};
 async function openSync(city){
   SYNC = {city, rows: []};
@@ -746,6 +766,7 @@ async function openSync(city){
   if(!SYNC.rows.length) h = `<div class="empty">${esc(j.note || 'Всё сходится: остатки склада совпадают с партиями и заказами.')}</div>`;
   if(up.length){
     h += `<div class="lbl" style="margin-top:8px">Продано, но нет в заказах (склад показывает меньше, чем должно быть). Отметь, что дописать:</div><div class="tbl">${up.map(r => `<label class="r" style="grid-template-columns:.3fr 1.7fr .5fr .5fr .5fr;cursor:pointer"><div><input type="checkbox" data-sk="${esc(r.key)}" checked></div><div>${esc(r.product)}<span class="sm">${esc(r.flavor)}</span></div><div>${r.expected}</div><div>${r.actual}</div><div><b>${r.diff}</b></div></label>`).join('')}</div><div class="lbl">Столбцы: по записям · на складе · дописать. Выручка считается по текущему прайсу города.</div>`;
+    h += `<div class="lbl" style="margin-top:10px">За какую дату считать эти продажи</div><input class="inp" type="date" id="syncDate" value="${new Date().toISOString().slice(0, 10)}" style="width:100%"><div class="lbl" style="margin-top:6px">Менеджер города на эту дату получит процент. Если продажи старые — поставь старую дату или потом нажми ✎ у записи.</div>`;
     $('syncApply').style.display = '';
   }
   if(other.length) h += `<div class="lbl" style="margin-top:10px">Не дописываем (только для сведения):</div><div class="tbl">${other.map(r => `<div class="r" style="grid-template-columns:1.8fr 1fr"><div>${esc(r.product)}<span class="sm">${esc(r.flavor)}</span></div><div>${r.nosheet ? 'нет в таблице склада' : 'на складе больше на ' + (-r.diff)}</div></div>`).join('')}</div>`;
@@ -756,7 +777,7 @@ $('syncApply').onclick = async () => {
   const keys = [...$('syncBody').querySelectorAll('input[data-sk]:checked')].map(x => x.dataset.sk);
   if(!keys.length) return toast('Ничего не выбрано', true);
   $('syncApply').disabled = true;
-  const j = await api('sync_apply', {}, {city: SYNC.city, keys});
+  const j = await api('sync_apply', {}, {city: SYNC.city, keys, date: ($('syncDate') || {}).value || ''});
   $('syncApply').disabled = false;
   if(j.ok){ $('syncModal').classList.remove('on'); toast('Дописано: ' + j.units + ' шт'); loadBatches(); } else toast(j.error || 'Ошибка', true);
 };
@@ -1045,7 +1066,7 @@ async function loadSettle(){
       h += `<h3>${esc(CITY_FULL[r.city] || r.city)} · аккаунт админов</h3><div class="tbl">${row('Прибыль города', eur(r.profit), 1)}${row('Оплата на аккаунт и реквизиты админов', eur(r.cashIn + r.toAdmins) + (adm ? '<span class="sm">' + adm + '</span>' : ''))}${r.unset > 0 ? row('Не указано, кто принял', '<span style="color:var(--warn)">' + eur(r.unset) + '</span>') : ''}</div><div class="lbl">Менеджер этого города — общий аккаунт админов: процент и выплаты не нужны, прибыль делится по вкладам (вкладка «Партнёры»).</div>${r.noCostRevenue > 0 ? `<div class="lbl" style="color:var(--warn)">⚠️ ${eur(r.noCostRevenue)} выручки в партиях без закупки — в прибыль не вошло.</div>` : ''}${r.sellers ? '<div class="lbl" style="margin-top:8px">Кто продал (за всё время):</div><div class="tbl">' + r.sellers.rows.map(x => `<div class="r" style="grid-template-columns:1.6fr .5fr 1fr"><div>${esc(x.name)}</div><div>${x.orders}</div><div>${eur(x.revenue)}</div></div>`).join('') + (r.sellers.unset.orders ? `<div class="r" style="grid-template-columns:1.6fr .5fr 1fr"><div style="color:var(--warn)">Не указано</div><div>${r.sellers.unset.orders}</div><div>${eur(r.sellers.unset.revenue)}</div></div>` : '') + '</div>' : ''}${r.sellerOrders ? `<div id="soBox" data-city="${esc(r.city)}"></div>` : ''}`;
       return;
     }
-    h += `<h3>${esc(CITY_FULL[r.city] || r.city)} · ${esc(r.manager || 'менеджер')}${segTag(r)}</h3><div class="tbl">
+    h += `<h3>${esc(CITY_FULL[r.city] || r.city)} · ${esc(r.manager || 'менеджер')}${segTag(r)}</h3>${r.adjProfit ? `<div class="lbl" style="color:var(--warn)">⚠️ В прибыли ${eur(r.adjProfit)} — от «дописанного по складу» (без заказов). Проверь дату и менеджера: Поставки → город → ✎.</div>` : ''}<div class="tbl">
       <div class="r" style="grid-template-columns:1.6fr 1fr"><div>Процент менеджера</div><div><input class="inp" data-rate="${esc(r.manager_id)}" value="${r.pct}" inputmode="decimal" style="width:70px;text-align:right"> %</div></div>
       ${row('Прибыль города', eur(r.profit))}${row('Заработал менеджер (по %)', eur(r.earned))}${r.bonus ? row('Бонусы', '+' + eur(r.bonus)) : ''}${r.penalty ? row('Штрафы', '−' + eur(r.penalty)) : ''}${row('Выплачено ему', eur(r.paid))}${row('К выплате менеджеру', eur(r.toPay), 1)}
       ${row('Наличные принял менеджер', eur(r.cashIn))}${row('Сдал админам', eur(r.handed))}${row('Сейчас на руках у менеджера', eur(r.held), 1)}
@@ -1145,6 +1166,62 @@ $('mvSave').onclick = async () => {
   $('mvSave').disabled = true; const j = await api('move', {}, {no: MVO.no, to: MVTO, stock: !$('mvNoStock').checked}); $('mvSave').disabled = false;
   if(j.ok){ $('mvModal').classList.remove('on'); haptic('success'); toast('Передан в ' + (CITY_FULL[MVTO] || MVTO) + (j.notes && j.notes.length > 1 ? '. ' + j.notes.slice(0, -1).join('; ') : '')); loadOrders(); } else toast(j.error || 'Ошибка', true);
 };
+// ---------- аналитика закупки: что продаётся быстрее всего ----------
+let AN = {region: '', city: '', days: 60, cover: 30, product: '', sort: 'perDay', data: null};
+async function loadAnalytics(){
+  if(!AN.region) AN.region = (ME.regions || ['de'])[0];
+  $('statsBody').innerHTML = '<div class="empty">Считаю…</div>';
+  const j = await api('analytics', {region: AN.region, city: AN.city, days: AN.days, cover: AN.cover});
+  if(!j.ok){ $('statsBody').innerHTML = `<div class="empty">${esc(j.error || 'Ошибка')}</div>`; return; }
+  AN.data = j; paintAnalytics();
+}
+function paintAnalytics(){
+  const j = AN.data; if(!j) return;
+  const regs = (ME.regions || []), cs = ME.cities.filter(c => REG_OF(c) === AN.region);
+  const chip = (attr, v, l, on) => `<span class="chip ${on ? 'on' : ''}" ${attr}="${esc(String(v))}">${esc(l)}</span>`;
+  let h = '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px">' + regs.map(r => chip('data-anr', r, r === 'de' ? '🇩🇪 Германия' : '🇸🇰 Словакия', AN.region === r)).join('') + '</div>';
+  h += '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px">' + chip('data-anc', '', 'Все города', !AN.city) + cs.map(c => chip('data-anc', c, CITY_FULL[c] || c, AN.city === c)).join('') + '</div>';
+  h += '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px"><span class="sm" style="align-self:center">Период:</span>' + [[30, '30 дн'], [60, '60 дн'], [90, '90 дн'], [180, '180 дн'], [0, 'Всё']].map(([d, l]) => chip('data-and', d, l, AN.days === d)).join('') + '</div>';
+  h += '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px"><span class="sm" style="align-self:center">Закупаю на:</span>' + [14, 30, 45, 60].map(d => chip('data-anv', d, d + ' дн', AN.cover === d)).join('') + '</div>';
+  const S = j.summary;
+  h += `<div class="kpis"><div class="kpi hot"><div class="k">Продано за период</div><div class="v">${S.soldWin} шт</div></div><div class="kpi"><div class="k">Позиций</div><div class="v">${S.items}</div></div><div class="kpi"><div class="k">80% продаж дают</div><div class="v">${S.top80} из ${S.items}</div></div><div class="kpi"><div class="k">Остаток ≈</div><div class="v">${S.left} шт</div></div></div>`;
+  if((S.noBatches || []).length) h += `<div class="lbl" style="color:var(--warn)">Не учитываются (нет записанных партий): ${S.noBatches.map(c => esc(CITY_FULL[c] || c)).join(', ')}</div>`;
+  if(!j.rows.length){ $('statsBody').innerHTML = h + '<div class="empty">Нет данных: нужны записанные партии города и продажи.</div>'; return; }
+  // по продуктам
+  h += '<h3>Продукты</h3><div class="tbl"><div class="r hd" style="grid-template-columns:1.6fr .6fr .7fr .7fr"><div>Продукт</div><div>В день</div><div>Продано</div><div>Остаток</div></div>' + j.products.map(p => `<div class="r tap ${AN.product === p.product ? 'sel' : ''}" data-anp="${esc(p.product)}" style="grid-template-columns:1.6fr .6fr .7fr .7fr"><div>${esc(p.product)}<span class="sm">${p.flavors} смак. · продано ${p.sellThrough}% от закупки</span></div><div>${p.perDay}</div><div>${p.sold}</div><div>${p.left}</div></div>`).join('') + '</div><div class="lbl">Нажми на продукт, чтобы увидеть его смаки.</div>';
+  // смаки
+  const AD = {more: ['🔥', 'брать больше', 'var(--magenta)'], keep: ['✅', 'держать', 'var(--dim)'], less: ['🐢', 'меньше / не брать', 'var(--warn)']};
+  let rows = j.rows.filter(r => !AN.product || r.product === AN.product);
+  const srt = {perDay: (a, b) => b.perDay - a.perDay, sold: (a, b) => b.soldWin - a.soldWin, left: (a, b) => b.left - a.left, order: (a, b) => b.order - a.order}[AN.sort];
+  rows = [...rows].sort(srt);
+  h += `<h3>Смаки${AN.product ? ' · ' + esc(AN.product) : ''}</h3><div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px"><span class="sm" style="align-self:center">Сортировка:</span>` + [['perDay', 'по скорости'], ['sold', 'по продажам'], ['left', 'по остатку'], ['order', 'по закупке']].map(([v, l]) => chip('data-ans', v, l, AN.sort === v)).join('') + (AN.product ? chip('data-anp', '', '✕ все продукты', false) : '') + '</div>';
+  h += '<div class="tbl"><div class="r hd" style="grid-template-columns:1.7fr .55fr .6fr .6fr .6fr"><div>Смак</div><div>В день</div><div>Продано</div><div>Остаток</div><div>Закупить</div></div>' + rows.map(r => { const a = AD[r.advice]; return `<div class="r tap" data-anf="${esc(r.product + '|' + r.flavor)}" style="grid-template-columns:1.7fr .55fr .6fr .6fr .6fr"><div>${a[0]} ${esc(r.flavor)}${AN.product ? '' : '<span class="sm">' + esc(r.product) + '</span>'}<span class="sm" style="color:${a[2]}">${a[1]} · ${r.sellThrough}% продано${r.soldOutOn ? ' · раскуплено ' + esc(r.soldOutOn.split('-').reverse().slice(0, 2).join('.')) : ''}</span></div><div>${r.perDay}</div><div>${r.sold}</div><div>${r.left}</div><div style="${r.order ? 'color:var(--magenta);font-weight:700' : ''}">${r.order}</div></div><div class="anf" data-d="${esc(r.product + '|' + r.flavor)}" style="display:none"></div>`; }).join('') + '</div>';
+  h += `<div class="lbl" style="margin-top:8px"><b>В день</b> — средние продажи только за дни, когда смак был на складе (если расхватали за неделю — скорость высокая, даже если потом его не было). <b>Закупить</b> — «в день» × ${j.cover} дн. минус остаток. 🔥 — быстрейшие 25%, 🐢 — медленные и недораспроданные.</div>`;
+  const list = j.rows.filter(r => r.order > 0).sort((a, b) => a.product.localeCompare(b.product) || b.order - a.order);
+  h += `<div class="acts" style="margin-top:10px"><button class="btn main" id="anCopy">📋 Скопировать список закупки (${list.reduce((a, r) => a + r.order, 0)} шт)</button></div>`;
+  $('statsBody').innerHTML = h; AN.list = list;
+}
+document.addEventListener('click', async e => {
+  if(FSEG !== 'analytics' || !AN.data) return;
+  const t = e.target;
+  let c = t.closest('[data-anr]'); if(c){ AN.region = c.dataset.anr; AN.city = ''; AN.product = ''; return loadAnalytics(); }
+  c = t.closest('[data-anc]'); if(c){ AN.city = c.dataset.anc; return loadAnalytics(); }
+  c = t.closest('[data-and]'); if(c){ AN.days = Number(c.dataset.and); return loadAnalytics(); }
+  c = t.closest('[data-anv]'); if(c){ AN.cover = Number(c.dataset.anv); return loadAnalytics(); }
+  c = t.closest('[data-ans]'); if(c){ AN.sort = c.dataset.ans; return paintAnalytics(); }
+  c = t.closest('[data-anp]'); if(c){ AN.product = AN.product === c.dataset.anp ? '' : c.dataset.anp; return paintAnalytics(); }
+  c = t.closest('[data-anf]'); if(c){
+    const r = AN.data.rows.find(x => x.product + '|' + x.flavor === c.dataset.anf); const box = c.nextElementSibling; if(!r || !box) return;
+    if(box.style.display === 'none'){
+      box.innerHTML = `<div class="lbl" style="padding:6px 10px">Закупка от ${esc(r.lastRecvDate.split('-').reverse().join('.'))}: ${r.lastQty} шт → продано ${r.lastSoldPct}%${r.d50 !== null ? ' · половина за ' + r.d50 + ' дн.' : ''}${r.d90 !== null ? ' · 90% за ' + r.d90 + ' дн.' : ''}<br>Дней на складе в периоде: ${r.inDays}, без остатка: ${r.outDays}. Выручка: ${eur(r.revenue)}${r.self ? ' · взято себе ' + r.self : ''}<br>${Object.entries(r.byCity).map(([cc, v]) => esc(CITY_FULL[cc] || cc) + ': продано ' + v.sold + ' из ' + v.received).join(' · ')}</div>`; box.style.display = '';
+    } else box.style.display = 'none';
+    return;
+  }
+  if(t.closest('#anCopy')){
+    const txt = (AN.list || []).map(r => `${r.product} — ${r.flavor}: ${r.order}`).join('\n');
+    try { await navigator.clipboard.writeText(txt); toast('Скопировано'); } catch(err){ const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); toast('Скопировано'); } catch(e2){ toast('Не удалось', true); } ta.remove(); }
+  }
+});
 async function loadPartners(){
   const [f, t] = periodRange(SPERIOD, 'sFrom', 'sTo');
   const p = {from: f || 1, to: t || Date.now() + 86400000}; if(CITY) p.city = CITY;
