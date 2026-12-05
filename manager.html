@@ -337,7 +337,7 @@ h3,h2{text-transform:uppercase;letter-spacing:.02em}.avatar{font-style:italic}
   <div class="acts"><button class="btn" id="adjCancel">Отмена</button><button class="btn main" id="adjSave">Сохранить</button></div>
 </div></div>
 <div class="modal" id="sbModal"><div class="sheet">
-  <h2>Кто продал заказ</h2>
+  <h2>Передать заказ менеджеру</h2>
   <div class="lbl" id="sbInfo"></div>
   <div class="chips wrapchips" id="sbList"></div>
   <div class="acts"><button class="btn" id="sbCancel">Отмена</button></div>
@@ -450,7 +450,12 @@ function adminName(city, id){ const l = (ME && ME.admins && ME.admins[REG_OF(cit
 const effSeller = o => (o.paid_to && o.paid_to !== 'mgr') ? String(o.paid_to) : (o.seller ? String(o.seller) : '');
 function payLine(o){
   if(o.status === 'cancelled') return '';
-  const sbn = o.sold_by ? `<div class="lbl" style="margin:6px 0 0">🧑‍💼 продал менеджер: <b style="color:#fff">${esc(((ME.managers || []).find(m => m.id === String(o.sold_by)) || {}).name || 'id ' + o.sold_by)}</b></div>` : '';
+  const mname = id => ((ME.managers || []).find(m => m.id === String(id)) || {}).name || o.assigned_name || 'id ' + id;
+  const foreignO = !!(ME && !ME.cities.includes(o.city));
+  const sbn = foreignO ? `<div class="lbl" style="margin:6px 0 0;color:var(--magenta);font-weight:700">🚚 Передан тебе: заказ из ${esc(CITY_FULL[o.city] || o.city)} — забери у местного менеджера и выдай клиенту. Продажа и наличные запишутся тебе.</div>`
+    : o.assigned_to ? `<div class="lbl" style="margin:6px 0 0;color:var(--magenta)">🚚 передан менеджеру <b>${esc(mname(o.assigned_to))}</b> (продажа и наличные у него)</div>`
+    : o.sold_by ? `<div class="lbl" style="margin:6px 0 0">🧑‍💼 продал менеджер: <b style="color:#fff">${esc(mname(o.sold_by))}</b></div>` : '';
+  if(foreignO) return sbn;
   const mv = sbn + (o.moved_from ? `<div class="lbl" style="margin:6px 0 0">↪ передан из ${esc(CITY_FULL[o.moved_from] || o.moved_from)}</div>` : '');
   if(isShared(o.city)){ const sid = effSeller(o); return mv + `<div class="lbl" style="margin:6px 0 0;${sid ? '' : 'color:var(--warn)'}">👤 ${sid ? 'Продал и принял оплату: ' + esc(adminName(o.city, sid)) : 'не указано, кто из админов продал и принял оплату'}</div>`; }
   const sl = '';
@@ -481,7 +486,8 @@ function orderHtml(o){
   else if(o.status === 'accepted') acts = `<button class="btn main" data-a="rdy">✅ Готов к выдаче</button><button class="btn bad" data-a="cx">Отменить</button>`;
   else if(o.status === 'ready') acts = `<button class="btn main" data-a="done">📦 Выдан</button><button class="btn bad" data-a="cx">Отменить</button>`;
   const editable = ['delivered', 'reserved', 'accepted', 'ready'].includes(o.status) || (o.status === 'done' && ME && ME.admin);
-  const extra = (o.status !== 'cancelled' ? (isShared(o.city) ? '<button class="btn sm" data-a="seller">👤 Кто продал</button>' : '<button class="btn sm" data-a="pay">💳 Оплата</button>') : '') + (editable ? '<button class="btn sm" data-a="edit">✏️ Изменить состав</button>' : '') + (o.status !== 'cancelled' ? '<button class="btn sm" data-a="disc">🏷 Скидка</button>' : '') + (ME && ME.admin && o.status !== 'cancelled' && (ME.managers || []).length > 1 ? '<button class="btn sm" data-a="soldby">🧑‍💼 Продал другой менеджер</button>' : '') + (ME && ME.admin && o.status !== 'cancelled' && ME.cities.filter(c => c !== o.city && REG_OF(c) === REG_OF(o.city)).length ? '<button class="btn sm" data-a="move">↪ В другой город</button>' : '') + (ME && ME.admin ? '<button class="btn sm bad" data-a="del">🗑 Удалить</button>' : '');
+  const foreign = !!(ME && !ME.cities.includes(o.city));
+  const extra = foreign ? '' : (o.status !== 'cancelled' ? (isShared(o.city) ? '<button class="btn sm" data-a="seller">👤 Кто продал</button>' : '<button class="btn sm" data-a="pay">💳 Оплата</button>') : '') + (editable ? '<button class="btn sm" data-a="edit">✏️ Изменить состав</button>' : '') + (o.status !== 'cancelled' ? '<button class="btn sm" data-a="disc">🏷 Скидка</button>' : '') + (o.status !== 'cancelled' && (ME.managers || []).length > 1 ? '<button class="btn sm" data-a="soldby">🚚 Передать менеджеру</button>' : '') + (ME && ME.admin && o.status !== 'cancelled' && ME.cities.filter(c => c !== o.city && REG_OF(c) === REG_OF(o.city)).length ? '<button class="btn sm" data-a="move">↪ В другой город</button>' : '') + (ME && ME.admin ? '<button class="btn sm bad" data-a="del">🗑 Удалить</button>' : '');
   const self = (o.status !== 'cancelled') ? `<label class="self"><input type="checkbox" data-self ${o.for_self ? 'checked' : ''}> 🏷 Взял себе (не продажа — в учёте «взято собой»)</label>` : '';
   return `<div class="card ${isNew ? 'new' : ''} ${late ? 'late' : ''} ${open ? 'open' : ''}" data-no="${o.no}">
     <div class="h" data-toggle><span class="no">№${o.no}</span><span class="city">${esc(cityName(o.city))}</span><span class="st ${stC}">${stT}</span></div>
@@ -919,6 +925,7 @@ async function loadProfile(id){
     const S = j.settle;
     h += '<h3>Расчёты</h3><div class="kpis">' + kpi('Процент', S.pct + ' %') + kpi('Заработано', eur(S.earned), 1) + (S.bonus ? kpi('Бонусы', '+' + eur(S.bonus)) : '') + (S.penalty ? kpi('Штрафы', '−' + eur(S.penalty)) : '') + kpi('Выплачено', eur(S.paid)) + kpi('К выплате', eur(S.toPay)) + kpi('Наличные на руках', eur(S.held)) + '</div>';
     h += `<div class="lbl" style="font-size:.82rem;color:#fff;margin:6px 0">Итог: ${netMsg(S.net)}</div><div class="lbl">За всё время. Заработано = твой % от прибыли города.</div>`;
+    if((S.sources || []).length) h += '<details style="margin-top:6px"><summary class="lbl" style="cursor:pointer">Из чего складывается заработок</summary><div class="tbl">' + S.sources.map(q => `<div class="r" style="grid-template-columns:1fr 1fr .8fr"><div>${typeof q.no === 'number' ? '№' + q.no : esc(q.no)}<span class="sm">${esc(CITY_FULL[q.city] || q.city || '')}</span></div><div>${new Date(q.ts).toLocaleString('ru-RU', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'})}</div><div>${eur(q.profit)}</div></div>`).join('') + '</div></details>';
   }
   if(j.settle) h += '<div id="myPay"></div>';
   if(j.supply && j.supply.length){
@@ -1144,12 +1151,12 @@ $('chgSave').onclick = async () => {
 let SBO = null;
 function openSoldBy(o){
   SBO = o;
-  $('sbInfo').innerHTML = `Заказ №${o.no} остаётся в ${esc(CITY_FULL[o.city] || o.city)} (склад и партии те же), а продажа, наличные и процент идут выбранному менеджеру.`;
-  const cur = String(o.sold_by || '');
-  $('sbList').innerHTML = (ME.managers || []).map(m => `<span class="chip ${cur === m.id ? 'on' : ''}" data-sb="${esc(m.id)}">${esc(m.name)}</span>`).join('') + (cur ? '<span class="chip" data-sb="">↺ Менеджер города</span>' : '');
+  $('sbInfo').innerHTML = `Заказ №${o.no} (${esc(CITY_FULL[o.city] || o.city)}) появится в списке выбранного менеджера и придёт ему в бот: он заберёт заказ у местного менеджера и выдаст клиенту. Склад и партии остаются ${esc(CITY_FULL[o.city] || o.city)}, а продажа, наличные и процент идут ему. Если заказ уже выдан — просто запишется, кто продал.`;
+  const cur = String(o.assigned_to || o.sold_by || '');
+  $('sbList').innerHTML = (ME.managers || []).map(m => `<span class="chip ${cur === m.id ? 'on' : ''}" data-sb="${esc(m.id)}">${esc(m.name)}</span>`).join('') + (cur ? '<span class="chip" data-sb="">↺ Вернуть менеджеру города</span>' : '');
   $('sbModal').classList.add('on');
 }
-$('sbList').addEventListener('click', async e => { const c = e.target.closest('[data-sb]'); if(!c || !SBO) return; const j = await api('sold_by', {}, {no: SBO.no, mgr: c.dataset.sb}); if(j.ok){ $('sbModal').classList.remove('on'); haptic('success'); toast('Записано'); loadOrders(); } else toast(j.error || 'Ошибка', true); });
+$('sbList').addEventListener('click', async e => { const c = e.target.closest('[data-sb]'); if(!c || !SBO) return; const j = await api('assign', {}, {no: SBO.no, to: c.dataset.sb}); if(j.ok){ $('sbModal').classList.remove('on'); haptic('success'); toast(c.dataset.sb ? 'Передан' + (j.notified ? ', менеджеру отправлено сообщение' : '') : 'Возвращён'); loadOrders(); } else toast(j.error || 'Ошибка', true); });
 $('sbCancel').onclick = () => $('sbModal').classList.remove('on');
 let MVO = null, MVTO = '';
 function openMove(o){
