@@ -328,6 +328,14 @@ h3,h2{text-transform:uppercase;letter-spacing:.02em}.avatar{font-style:italic}
   <div class="acts"><button class="btn" id="payCancel">Отмена</button></div>
 </div></div>
 
+<div class="modal" id="splitModal"><div class="sheet" style="max-width:720px">
+  <h2 id="spTitle">Разделить поставку по городам</h2>
+  <div class="lbl">Сначала закрываются предзаказы города, остальное делится поровну (города с большим числом предзаказов получают меньше свободного товара). Числа можно поправить вручную.</div>
+  <div class="chips wrapchips" id="spCities"></div>
+  <label style="display:flex;gap:8px;align-items:center;margin:6px 0;font-size:.82rem;color:var(--dim)"><input type="checkbox" id="spLeft"> Учитывать текущие остатки городов</label>
+  <div id="spBody"><div class="empty">Считаю…</div></div>
+  <div class="acts"><button class="btn" id="spClose">Закрыть</button><button class="btn" id="spCopy">📋 Скопировать</button><button class="btn main" id="spCreate">Создать партии городов</button></div>
+</div></div>
 <div class="modal" id="adjModal"><div class="sheet">
   <h2>Кому и за какую дату засчитать</h2>
   <div class="lbl" id="adjInfo">Дописанные по складу продажи (без заказов) считаются менеджеру, который работал в городе в выбранную дату, либо тому, кого выберешь явно.</div>
@@ -697,7 +705,7 @@ function bCard(b, canEdit, general){
   const hd = general ? '<div>Товар · вкус</div><div>Пришло</div><div>Роздано</div><div>Продано</div><div>Остаток</div>' : '<div>Товар · вкус</div><div>Пришло</div><div>Продано</div><div>Остаток</div>';
   return `<div class="card" data-b="${b.id}">${head}
     <div class="bitems" style="display:none"><div class="tbl" style="margin-top:8px"><div class="r hd" style="grid-template-columns:${cols}">${hd}</div>${rows}</div></div>
-    ${canEdit ? '<div class="acts"><button class="btn sm" data-edit>✏️ Изменить</button><button class="btn sm bad" data-del>Удалить</button></div>' : ''}</div>`;
+    ${canEdit ? '<div class="acts">' + (general && BADMIN ? '<button class="btn sm" data-split>🧮 Разделить по городам</button>' : '') + '<button class="btn sm" data-edit>✏️ Изменить</button><button class="btn sm bad" data-del>Удалить</button></div>' : ''}</div>`;
 }
 async function loadBatches(){
   $('batchBody').innerHTML = '<div class="empty">Загружаю…</div>';
@@ -743,9 +751,59 @@ $('batchBody').addEventListener('click', async e => {
   const card = e.target.closest('[data-b]'); if(!card) return;
   const b = findBatch(Number(card.dataset.b)); if(!b) return;
   if(e.target.closest('[data-tb]')){ const el = card.querySelector('.bitems'); el.style.display = el.style.display === 'none' ? '' : 'none'; return; }
+  if(e.target.closest('[data-split]')) return openSplit(b);
   if(e.target.closest('[data-edit]')) return openBatch(b, b.city || '');
   if(e.target.closest('[data-del]')){ if(!confirm('Удалить поставку от ' + fdate(b.date) + '? Продажи пересчитаются.')) return; const j = await api('batch_delete', {}, {id: b.id}); toast(j.ok ? 'Удалено' : (j.error || 'Ошибка'), !j.ok); loadBatches(); }
 });
+// ---------- разделение поставки по городам ----------
+let SP = {batch: null, cities: [], all: [], left: false, plan: null};
+async function openSplit(b){
+  SP = {batch: b, cities: [], all: [], left: false, plan: null};
+  SP.all = ME.cities.filter(c => REG_OF(c) === REGION); SP.cities = [...SP.all];
+  $('spTitle').textContent = 'Разделить поставку от ' + fdate(b.date); $('spLeft').checked = false;
+  $('splitModal').classList.add('on'); loadSplit();
+}
+async function loadSplit(){
+  $('spBody').innerHTML = '<div class="empty">Считаю…</div>';
+  $('spCities').innerHTML = SP.all.map(c => `<span class="chip ${SP.cities.includes(c) ? 'on' : ''}" data-spc="${c}">${esc(CITY_FULL[c] || c)}</span>`).join('');
+  if(!SP.cities.length){ $('spBody').innerHTML = '<div class="empty">Выбери хотя бы один город</div>'; return; }
+  const j = await api('split_plan', {batch: SP.batch.id, cities: SP.cities.join(','), left: $('spLeft').checked ? 1 : 0});
+  if(!j.ok){ $('spBody').innerHTML = `<div class="empty">${esc(j.error || 'Ошибка')}</div>`; return; }
+  SP.plan = j; paintSplit();
+}
+function paintSplit(){
+  const j = SP.plan, cs = j.cities;
+  const g = 'grid-template-columns:1.5fr .45fr ' + cs.map(() => '.7fr').join(' ');
+  let h = '<div class="tbl"><div class="r hd" style="' + g + '"><div>Товар · вкус</div><div>Всего</div>' + cs.map(c => `<div>${esc(CITY_FULL[c] || c)}</div>`).join('') + '</div>';
+  h += j.rows.map((r, i) => { const sum = cs.reduce((a, c) => a + (Number(r.alloc[c]) || 0), 0); return `<div class="r" style="${g}"><div>${esc(r.product)}<span class="sm">${esc(r.flavor)}</span></div><div style="${sum !== r.qty ? 'color:var(--warn);font-weight:700' : ''}">${r.qty}${sum !== r.qty ? '<span class="sm" style="color:var(--warn)">раздано ' + sum + '</span>' : ''}</div>${cs.map(c => `<div><input class="inp" type="number" min="0" inputmode="numeric" data-spi="${i}|${c}" value="${r.alloc[c]}" style="width:100%;padding:4px 6px">${r.pre[c] ? `<span class="sm" style="color:var(--magenta)">предзак. ${r.pre[c]}</span>` : ''}</div>`).join('')}</div>${r.short ? `<div class="lbl" style="color:var(--warn)">${esc(r.flavor)}: предзаказов на ${r.short} шт больше, чем пришло.</div>` : ''}`; }).join('');
+  h += `<div class="r" style="${g};font-weight:700"><div>Итого</div><div>${j.rows.reduce((a, r) => a + r.qty, 0)}</div>${cs.map(c => `<div id="spT_${c}">${j.rows.reduce((a, r) => a + (Number(r.alloc[c]) || 0), 0)}</div>`).join('')}</div></div>`;
+  $('spBody').innerHTML = h;
+}
+$('spCities').addEventListener('click', e => { const c = e.target.closest('[data-spc]'); if(!c) return; const k = c.dataset.spc; SP.cities = SP.cities.includes(k) ? SP.cities.filter(x => x !== k) : [...SP.cities, k]; loadSplit(); });
+$('spLeft').addEventListener('change', loadSplit);
+$('spBody').addEventListener('input', e => { const i = e.target.dataset.spi; if(!i) return; const [ri, c] = i.split('|'); SP.plan.rows[Number(ri)].alloc[c] = Math.max(0, Math.round(Number(e.target.value) || 0)); clearTimeout(SP.t); SP.t = setTimeout(() => { const act = document.activeElement && document.activeElement.dataset.spi; paintSplit(); if(act){ const el = $('spBody').querySelector(`[data-spi="${act}"]`); if(el){ el.focus(); } } }, 600); });
+$('spClose').onclick = () => $('splitModal').classList.remove('on');
+$('spCopy').onclick = async () => {
+  const j = SP.plan; if(!j) return;
+  const txt = j.cities.map(c => (CITY_FULL[c] || c) + ':\n' + j.rows.filter(r => r.alloc[c] > 0).map(r => `  ${r.product} — ${r.flavor}: ${r.alloc[c]}`).join('\n')).join('\n\n');
+  try { await navigator.clipboard.writeText(txt); toast('Скопировано'); } catch(err){ const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); toast('Скопировано'); } catch(e2){ toast('Не удалось', true); } ta.remove(); }
+};
+$('spCreate').onclick = async () => {
+  const j = SP.plan; if(!j) return;
+  const bad = j.rows.filter(r => j.cities.reduce((a, c) => a + (Number(r.alloc[c]) || 0), 0) !== r.qty);
+  if(bad.length && !confirm('У ' + bad.length + ' позиций раздано не столько, сколько пришло. Всё равно создать партии?')) return;
+  if(!confirm('Создать партии в ' + j.cities.map(c => CITY_FULL[c] || c).join(', ') + ' и привязать к этой поставке?')) return;
+  $('spCreate').disabled = true; let ok = 0, err = '';
+  for(const c of j.cities){
+    const items = j.rows.filter(r => r.alloc[c] > 0).map(r => ({product: r.product, flavor: r.flavor, qty: r.alloc[c]}));
+    if(!items.length) continue;
+    const r = await api('batch_save', {}, {city: c, date: SP.batch.date, note: 'из общей поставки', items, parent_id: SP.batch.id});
+    if(r.ok) ok++; else err = r.error || 'Ошибка';
+  }
+  $('spCreate').disabled = false;
+  if(err) toast(err, true); else { $('splitModal').classList.remove('on'); haptic('success'); toast('Создано партий: ' + ok); }
+  loadBatches();
+};
 // ---------- сверка со складом (вручную) ----------
 let ADJ = null, ADJM = '';
 document.addEventListener('click', e => {
