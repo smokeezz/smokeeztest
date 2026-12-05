@@ -334,7 +334,7 @@ h3,h2{text-transform:uppercase;letter-spacing:.02em}.avatar{font-style:italic}
   <div class="chips wrapchips" id="spCities"></div>
   <label style="display:flex;gap:8px;align-items:center;margin:6px 0;font-size:.82rem;color:var(--dim)"><input type="checkbox" id="spLeft"> Учитывать текущие остатки городов</label>
   <div id="spBody"><div class="empty">Считаю…</div></div>
-  <div class="acts"><button class="btn" id="spClose">Закрыть</button><button class="btn" id="spCopy">📋 Скопировать</button><button class="btn" id="spCopyPlain">📋 Без предзаказов</button><button class="btn" id="spCopyTsv">📊 Для таблицы</button><button class="btn main" id="spCreate">Создать партии городов</button></div>
+  <div class="acts"><button class="btn" id="spClose">Закрыть</button><button class="btn" id="spCopy">📋 Скопировать</button><button class="btn main" id="spCreate">Создать партии городов</button></div>
 </div></div>
 <div class="modal" id="adjModal"><div class="sheet">
   <h2>Кому и за какую дату засчитать</h2>
@@ -785,6 +785,7 @@ function paintSplit(){
   let h = '<div class="tbl"><div class="r hd" style="' + g + '"><div>Товар · вкус</div><div>Всего</div>' + cs.map(c => `<div>${esc(CITY_FULL[c] || c)}</div>`).join('') + '</div>';
   h += j.rows.map((r, i) => { const sum = cs.reduce((a, c) => a + (Number(r.alloc[c]) || 0), 0); return `<div class="r" style="${g}"><div>${esc(r.product)}<span class="sm">${esc(r.flavor)}</span></div><div style="${sum !== r.qty ? 'color:var(--warn);font-weight:700' : ''}">${r.qty}${sum !== r.qty ? '<span class="sm" style="color:var(--warn)">раздано ' + sum + '</span>' : ''}</div>${cs.map(c => `<div><input class="inp" type="number" min="0" inputmode="numeric" data-spi="${i}|${c}" value="${r.alloc[c]}" style="width:100%;padding:4px 6px">${r.pre[c] ? `<span class="sm" style="color:var(--magenta)">предзак. ${r.pre[c]}</span>` : ''}</div>`).join('')}</div>${r.short ? `<div class="lbl" style="color:var(--warn)">${esc(r.flavor)}: предзаказов на ${r.short} шт больше, чем пришло.</div>` : ''}`; }).join('');
   h += `<div class="r" style="${g};font-weight:700"><div>Итого</div><div>${j.rows.reduce((a, r) => a + r.qty, 0)}</div>${cs.map(c => `<div id="spT_${c}">${j.rows.reduce((a, r) => a + (Number(r.alloc[c]) || 0), 0)}</div>`).join('')}</div></div>`;
+  h += '<div class="acts" style="flex-wrap:wrap">' + cs.map(c => `<button class="btn sm" data-spcc="${c}">📋 ${esc(CITY_FULL[c] || c)} без предзаказов</button>`).join('') + '</div>';
   $('spBody').innerHTML = h;
 }
 $('spCities').addEventListener('click', e => { const c = e.target.closest('[data-spc]'); if(!c) return; const k = c.dataset.spc; SP.cities = SP.cities.includes(k) ? SP.cities.filter(x => x !== k) : [...SP.cities, k]; loadSplit(); });
@@ -796,8 +797,7 @@ $('spCopy').onclick = async () => {
   const txt = j.cities.map(c => (CITY_FULL[c] || c) + ':\n' + j.rows.filter(r => r.alloc[c] > 0).map(r => `  ${r.product} — ${r.flavor}: ${r.alloc[c]}${Math.min(r.alloc[c], r.pre[c] || 0) > 0 ? ' (из них предзаказ: ' + Math.min(r.alloc[c], r.pre[c]) + ')' : ''}`).join('\n')).join('\n\n');
   try { await navigator.clipboard.writeText(txt); toast('Скопировано'); } catch(err){ const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); toast('Скопировано'); } catch(e2){ toast('Не удалось', true); } ta.remove(); }
 };
-$('spCopyPlain').onclick = () => { const j = SP.plan; if(!j) return; copyText(j.cities.map(c => (CITY_FULL[c] || c) + ':\n' + j.rows.filter(r => r.alloc[c] > 0).map(r => `  ${r.product} — ${r.flavor}: ${r.alloc[c]}`).join('\n')).join('\n\n')); };
-$('spCopyTsv').onclick = () => { const j = SP.plan; if(!j) return; copyText(['Товар\tВкус\t' + j.cities.map(c => CITY_FULL[c] || c).join('\t')].concat(j.rows.map(r => [r.product, r.flavor].concat(j.cities.map(c => r.alloc[c] || 0)).join('\t'))).join('\n')); };
+$('spBody').addEventListener('click', e => { const b = e.target.closest('[data-spcc]'); if(!b || !SP.plan) return; const c = b.dataset.spcc, j = SP.plan; const lines = j.rows.map(r => [r, (Number(r.alloc[c]) || 0) - Math.min(Number(r.alloc[c]) || 0, r.pre[c] || 0)]).filter(x => x[1] > 0).map(([r, q]) => `${r.product} — ${r.flavor}: ${q}`); copyText((CITY_FULL[c] || c) + ' (без предзаказов):\n' + (lines.length ? lines.join('\n') : '—')); });
 $('spCreate').onclick = async () => {
   const j = SP.plan; if(!j) return;
   const bad = j.rows.filter(r => j.cities.reduce((a, c) => a + (Number(r.alloc[c]) || 0), 0) !== r.qty);
