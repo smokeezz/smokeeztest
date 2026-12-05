@@ -785,7 +785,7 @@ $('spBody').addEventListener('input', e => { const i = e.target.dataset.spi; if(
 $('spClose').onclick = () => $('splitModal').classList.remove('on');
 $('spCopy').onclick = async () => {
   const j = SP.plan; if(!j) return;
-  const txt = j.cities.map(c => (CITY_FULL[c] || c) + ':\n' + j.rows.filter(r => r.alloc[c] > 0).map(r => `  ${r.product} — ${r.flavor}: ${r.alloc[c]}`).join('\n')).join('\n\n');
+  const txt = j.cities.map(c => (CITY_FULL[c] || c) + ':\n' + j.rows.filter(r => r.alloc[c] > 0).map(r => `  ${r.product} — ${r.flavor}: ${r.alloc[c]}${Math.min(r.alloc[c], r.pre[c] || 0) > 0 ? ' (из них предзаказ: ' + Math.min(r.alloc[c], r.pre[c]) + ')' : ''}`).join('\n')).join('\n\n');
   try { await navigator.clipboard.writeText(txt); toast('Скопировано'); } catch(err){ const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); toast('Скопировано'); } catch(e2){ toast('Не удалось', true); } ta.remove(); }
 };
 $('spCreate').onclick = async () => {
