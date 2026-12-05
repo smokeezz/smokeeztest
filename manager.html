@@ -334,7 +334,7 @@ h3,h2{text-transform:uppercase;letter-spacing:.02em}.avatar{font-style:italic}
   <div class="chips wrapchips" id="spCities"></div>
   <label style="display:flex;gap:8px;align-items:center;margin:6px 0;font-size:.82rem;color:var(--dim)"><input type="checkbox" id="spLeft"> Учитывать текущие остатки городов</label>
   <div id="spBody"><div class="empty">Считаю…</div></div>
-  <div class="acts"><button class="btn" id="spClose">Закрыть</button><button class="btn" id="spCopy">📋 Скопировать</button><button class="btn main" id="spCreate">Создать партии городов</button></div>
+  <div class="acts"><button class="btn" id="spClose">Закрыть</button><button class="btn" id="spCopy">📋 Скопировать</button><button class="btn" id="spCopyPlain">📋 Без предзаказов</button><button class="btn" id="spCopyTsv">📊 Для таблицы</button><button class="btn main" id="spCreate">Создать партии городов</button></div>
 </div></div>
 <div class="modal" id="adjModal"><div class="sheet">
   <h2>Кому и за какую дату засчитать</h2>
@@ -796,6 +796,8 @@ $('spCopy').onclick = async () => {
   const txt = j.cities.map(c => (CITY_FULL[c] || c) + ':\n' + j.rows.filter(r => r.alloc[c] > 0).map(r => `  ${r.product} — ${r.flavor}: ${r.alloc[c]}${Math.min(r.alloc[c], r.pre[c] || 0) > 0 ? ' (из них предзаказ: ' + Math.min(r.alloc[c], r.pre[c]) + ')' : ''}`).join('\n')).join('\n\n');
   try { await navigator.clipboard.writeText(txt); toast('Скопировано'); } catch(err){ const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); toast('Скопировано'); } catch(e2){ toast('Не удалось', true); } ta.remove(); }
 };
+$('spCopyPlain').onclick = () => { const j = SP.plan; if(!j) return; copyText(j.cities.map(c => (CITY_FULL[c] || c) + ':\n' + j.rows.filter(r => r.alloc[c] > 0).map(r => `  ${r.product} — ${r.flavor}: ${r.alloc[c]}`).join('\n')).join('\n\n')); };
+$('spCopyTsv').onclick = () => { const j = SP.plan; if(!j) return; copyText(['Товар\tВкус\t' + j.cities.map(c => CITY_FULL[c] || c).join('\t')].concat(j.rows.map(r => [r.product, r.flavor].concat(j.cities.map(c => r.alloc[c] || 0)).join('\t'))).join('\n')); };
 $('spCreate').onclick = async () => {
   const j = SP.plan; if(!j) return;
   const bad = j.rows.filter(r => j.cities.reduce((a, c) => a + (Number(r.alloc[c]) || 0), 0) !== r.qty);
