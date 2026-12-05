@@ -705,7 +705,7 @@ function bCard(b, canEdit, general){
   const hd = general ? '<div>Товар · вкус</div><div>Пришло</div><div>Роздано</div><div>Продано</div><div>Остаток</div>' : '<div>Товар · вкус</div><div>Пришло</div><div>Продано</div><div>Остаток</div>';
   return `<div class="card" data-b="${b.id}">${head}
     <div class="bitems" style="display:none"><div class="tbl" style="margin-top:8px"><div class="r hd" style="grid-template-columns:${cols}">${hd}</div>${rows}</div></div>
-    ${canEdit ? '<div class="acts">' + (general && BADMIN ? '<button class="btn sm" data-split>🧮 Разделить по городам</button>' : '') + '<button class="btn sm" data-edit>✏️ Изменить</button><button class="btn sm bad" data-del>Удалить</button></div>' : ''}</div>`;
+    <div class="acts"><button class="btn sm" data-copy>📋 Скопировать список</button>${general && (BATCHES[REGION].cities || []).some(c => c.batches.some(x => x.parent_id === b.id)) ? '<button class="btn sm" data-copyall>📋 Списки по городам</button>' : ''}${canEdit ? (general && BADMIN ? '<button class="btn sm" data-split>🧮 Разделить по городам</button>' : '') + '<button class="btn sm" data-edit>✏️ Изменить</button><button class="btn sm bad" data-del>Удалить</button>' : ''}</div></div>`;
 }
 async function loadBatches(){
   $('batchBody').innerHTML = '<div class="empty">Загружаю…</div>';
@@ -741,6 +741,12 @@ async function loadBatches(){
   $('batchBody').innerHTML = h;
 }
 $('regSeg').addEventListener('click', e => { const b = e.target.closest('button'); if(!b) return; REGION = b.dataset.r; if(CITY && REG_OF(cityList()[0]) !== REGION){ CITY = ''; paintCity(); } loadBatches(); });
+async function copyText(txt){
+  try { await navigator.clipboard.writeText(txt); toast('Скопировано'); } catch(err){ const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); toast('Скопировано'); } catch(e2){ toast('Не удалось', true); } ta.remove(); }
+}
+function batchText(b, city){
+  return (city ? (CITY_FULL[city] || city) : 'Общая поставка') + ' · ' + fdate(b.date) + (b.note ? ' · ' + b.note : '') + ':\n' + b.items.map(i => `  ${i.product} — ${i.flavor}: ${i.qty}`).join('\n');
+}
 function findBatch(id){ const R = BATCHES[REGION]; if(!R) return null; return [].concat(R.general ? R.general.batches : [], ...R.cities.map(c => c.batches)).find(x => x.id === id) || null; }
 $('batchBody').addEventListener('click', async e => {
   if(e.target.closest('[data-newc]')){ const R = BATCHES[REGION], opts = CITY ? cityList().filter(c => R.cities.some(x => x.city === c)) : R.cities.map(c => c.city); return openBatch(null, opts.length === 1 ? opts[0] : undefined); }
@@ -751,6 +757,8 @@ $('batchBody').addEventListener('click', async e => {
   const card = e.target.closest('[data-b]'); if(!card) return;
   const b = findBatch(Number(card.dataset.b)); if(!b) return;
   if(e.target.closest('[data-tb]')){ const el = card.querySelector('.bitems'); el.style.display = el.style.display === 'none' ? '' : 'none'; return; }
+  if(e.target.closest('[data-copy]')) return copyText(batchText(b, b.city ? b.city : ''));
+  if(e.target.closest('[data-copyall]')){ const R = BATCHES[REGION]; return copyText(R.cities.flatMap(c => c.batches.filter(x => x.parent_id === b.id).map(x => batchText(x, c.city))).join('\n\n')); }
   if(e.target.closest('[data-split]')) return openSplit(b);
   if(e.target.closest('[data-edit]')) return openBatch(b, b.city || '');
   if(e.target.closest('[data-del]')){ if(!confirm('Удалить поставку от ' + fdate(b.date) + '? Продажи пересчитаются.')) return; const j = await api('batch_delete', {}, {id: b.id}); toast(j.ok ? 'Удалено' : (j.error || 'Ошибка'), !j.ok); loadBatches(); }
