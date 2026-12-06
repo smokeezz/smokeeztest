@@ -1927,6 +1927,7 @@ RAW.forEach(line => {
   const list = PREORDER_ARRIVALS[line.name] || [];
   const norm = x => x.trim().toLowerCase();
   const liveKeys = Object.keys(live);
+  line.items.forEach(it => { it.tracked = true; }); // усі товари (і Chaser теж) ведуться за таблицею: порожня клітинка = 0
   // отслеживаемые позиции, которых нет в «есть сейчас» — закончились
   line.items.forEach(it => {
     if(it.qty === null || it.qty === undefined) return;
