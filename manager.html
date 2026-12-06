@@ -601,21 +601,39 @@ $('emRows').addEventListener('click', e => {
 $('emAdd').onclick = () => openPick(-1);
 $('emCancel').onclick = () => $('editModal').classList.remove('on');
 // выбор товара: раздел → группа → вкус
+// каталог + всё, что записано в поставках (товары и вкусы, которых нет в каталоге)
+function pkGroups(){
+  const g = CATALOG.map(c => ({category: c.category, name: c.name, flavors: c.flavors.slice()}));
+  const add = (product, flavor) => {
+    if(!product) return; let x = g.find(y => y.name === product);
+    if(!x){ x = {category: 'other', name: product, flavors: []}; g.push(x); }
+    if(flavor && !x.flavors.includes(flavor)) x.flavors.push(flavor);
+  };
+  XFL.forEach(x => add(x.product, x.flavor));
+  Object.values(BATCHES).forEach(R => [].concat(R.general ? R.general.batches : [], ...(R.cities || []).map(c => c.batches)).forEach(b => (b.items || []).forEach(i => add(i.product, i.flavor))));
+  if(EL) EL.forEach(l => add(l.product, l.flavor));
+  return g;
+}
+async function pkEnsure(){
+  if(Object.keys(BATCHES).length) return;
+  try { const j = await api('batches', {}); if(j.ok){ BATCHES = {}; j.regions.forEach(r => BATCHES[r.region] = r); XFL = j.flavors || []; } } catch(e) { /* без поставок остаётся каталог */ }
+}
 function pkFill(){
   const cat = $('pkCat').value;
-  const prods = CATALOG.filter(c => c.category === cat);
+  const prods = pkGroups().filter(c => c.category === cat);
   $('pkProd').innerHTML = prods.map(c => `<option>${esc(c.name)}</option>`).join('');
   pkFlav();
 }
 function pkFlav(){
-  const g = CATALOG.find(c => c.name === $('pkProd').value);
+  const g = pkGroups().find(c => c.name === $('pkProd').value);
   $('pkFlav').innerHTML = (g ? g.flavors : []).slice().sort((a, b) => a.localeCompare(b, 'ru')).map(f => `<option>${esc(f)}</option>`).join('');
 }
-function openPick(idx){
+async function openPick(idx){
+  await pkEnsure();
   PK = {idx, qty: idx >= 0 ? Math.max(1, EL[idx].qty) : 1};
-  const cats = [...new Set(CATALOG.map(c => c.category))];
+  const cats = [...new Set(pkGroups().map(c => c.category))];
   $('pkCat').innerHTML = cats.map(c => `<option value="${c}">${esc(CAT_LABEL[c] || c)}</option>`).join('');
-  if(idx >= 0){ const g = CATALOG.find(c => c.name === EL[idx].product); if(g) $('pkCat').value = g.category; }
+  if(idx >= 0){ const g = pkGroups().find(c => c.name === EL[idx].product); if(g) $('pkCat').value = g.category; }
   pkFill();
   if(idx >= 0){ $('pkProd').value = EL[idx].product; pkFlav(); $('pkFlav').value = EL[idx].flavor; }
   $('pkTitle').textContent = idx >= 0 ? 'Заменить товар / вкус' : 'Добавить товар';
@@ -705,7 +723,7 @@ function bCard(b, canEdit, general){
   const hd = general ? '<div>Товар · вкус</div><div>Пришло</div><div>Роздано</div><div>Продано</div><div>Остаток</div>' : '<div>Товар · вкус</div><div>Пришло</div><div>Продано</div><div>Остаток</div>';
   return `<div class="card" data-b="${b.id}">${head}
     <div class="bitems" style="display:none"><div class="tbl" style="margin-top:8px"><div class="r hd" style="grid-template-columns:${cols}">${hd}</div>${rows}</div></div>
-    <div class="acts"><button class="btn sm" data-copy>📋 Скопировать список</button>${general && (BATCHES[REGION].cities || []).some(c => c.batches.some(x => x.parent_id === b.id)) ? '<button class="btn sm" data-copyall>📋 Списки по городам</button>' : ''}${canEdit ? (general && BADMIN ? '<button class="btn sm" data-split>🧮 Разделить по городам</button>' : '') + '<button class="btn sm" data-edit>✏️ Изменить</button><button class="btn sm bad" data-del>Удалить</button>' : ''}</div></div>`;
+    <div class="acts"><button class="btn sm" data-copy>📋 Скопировать список</button>${general && (BATCHES[REGION].cities || []).some(c => c.batches.some(x => x.parent_id === b.id)) ? '<button class="btn sm" data-copyall>📋 Списки по городам</button>' + (BADMIN ? '<button class="btn sm" data-copynp>📋 По городам без предзаказов</button>' : '') : ''}${!general && b.parent_id && BADMIN ? '<button class="btn sm" data-copynp>📋 Без предзаказов</button>' : ''}${canEdit ? (general && BADMIN ? '<button class="btn sm" data-split>🧮 Разделить по городам</button>' : '') + '<button class="btn sm" data-edit>✏️ Изменить</button><button class="btn sm bad" data-del>Удалить</button>' : ''}</div></div>`;
 }
 async function loadBatches(){
   $('batchBody').innerHTML = '<div class="empty">Загружаю…</div>';
@@ -744,6 +762,21 @@ $('regSeg').addEventListener('click', e => { const b = e.target.closest('button'
 async function copyText(txt){
   try { await navigator.clipboard.writeText(txt); toast('Скопировано'); } catch(err){ const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); toast('Скопировано'); } catch(e2){ toast('Не удалось', true); } ta.remove(); }
 }
+async function copyNoPre(pid, only){
+  const R = BATCHES[REGION];
+  const cs = R.cities.filter(c => (!only || c.city === only) && c.batches.some(x => x.parent_id === pid));
+  if(!cs.length) return toast('Нет партий городов', true);
+  const j = await api('split_plan', {batch: pid, cities: cs.map(c => c.city).join(',')});
+  if(!j.ok) return toast(j.error || 'Ошибка', true);
+  const pre = {}; j.rows.forEach(r => { pre[String(r.product).trim().toLowerCase() + '|' + String(r.flavor).trim().toLowerCase()] = r.pre; });
+  const out = cs.map(c => {
+    const m = new Map();
+    c.batches.filter(x => x.parent_id === pid).forEach(x => x.items.forEach(i => { const k = i.product + '|' + i.flavor; m.set(k, { product: i.product, flavor: i.flavor, qty: (m.get(k) ? m.get(k).qty : 0) + (Number(i.qty) || 0) }); }));
+    const lines = [...m.values()].map(i => { const d = (pre[String(i.product).trim().toLowerCase() + '|' + String(i.flavor).trim().toLowerCase()] || {})[c.city] || 0; return [i, i.qty - Math.min(i.qty, d)]; }).filter(x => x[1] > 0).map(([i, q]) => `  ${i.product} — ${i.flavor}: ${q}`);
+    return (CITY_FULL[c.city] || c.city) + ' (без предзаказов):\n' + (lines.length ? lines.join('\n') : '  —');
+  });
+  copyText(out.join('\n\n'));
+}
 function batchText(b, city){
   return (city ? (CITY_FULL[city] || city) : 'Общая поставка') + ' · ' + fdate(b.date) + (b.note ? ' · ' + b.note : '') + ':\n' + b.items.map(i => `  ${i.product} — ${i.flavor}: ${i.qty}`).join('\n');
 }
@@ -758,6 +791,7 @@ $('batchBody').addEventListener('click', async e => {
   const b = findBatch(Number(card.dataset.b)); if(!b) return;
   if(e.target.closest('[data-tb]')){ const el = card.querySelector('.bitems'); el.style.display = el.style.display === 'none' ? '' : 'none'; return; }
   if(e.target.closest('[data-copy]')) return copyText(batchText(b, b.city ? b.city : ''));
+  if(e.target.closest('[data-copynp]')) return copyNoPre(!b.city ? b.id : b.parent_id, !b.city ? '' : b.city);
   if(e.target.closest('[data-copyall]')){ const R = BATCHES[REGION]; return copyText(R.cities.flatMap(c => c.batches.filter(x => x.parent_id === b.id).map(x => batchText(x, c.city))).join('\n\n')); }
   if(e.target.closest('[data-split]')) return openSplit(b);
   if(e.target.closest('[data-edit]')) return openBatch(b, b.city || '');
