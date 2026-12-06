@@ -1930,6 +1930,7 @@ RAW.forEach(line => {
   // отслеживаемые позиции, которых нет в «есть сейчас» — закончились
   line.items.forEach(it => {
     if(it.qty === null || it.qty === undefined) return;
+    it.tracked = true; // залишок веде таблиця: порожня клітинка = 0, а не «без обмежень»
     const k = liveKeys.find(x => norm(x) === norm(it.n));
     it.qty = k ? live[k] : 0;
     it.ok = it.qty > 0;
@@ -1937,7 +1938,7 @@ RAW.forEach(line => {
   list.forEach(name => {
     let it = line.items.find(i => norm(i.n) === norm(name));
     if(!it){ it = {n:name, ok:true, qty:null}; line.items.push(it); }
-    it.pre = true; it.codePre = true;
+    it.pre = true; it.codePre = true; it.tracked = true;
     const k = liveKeys.find(x => norm(x) === norm(name));
     if(k){ it.qty = live[k]; it.ok = true; } // есть на руках; на нуле станет предзаказом
     else { it.qty = null; it.ok = true; }
@@ -2084,9 +2085,9 @@ function applyPreorderMeta(meta){
       if(m.hide) return;                                   // скрытый новый вкус вообще не создаём
       if(isPre){
         if(m.until && new Date() > new Date(m.until + 'T23:59:59')) return; // срок нового вкуса уже прошёл — не показываем
-        it = {n: String(m.flavor).trim(), ok:true, qty:null, dyn:true}; pr.items.push(it);
+        it = {n: String(m.flavor).trim(), ok:true, qty:null, dyn:true, tracked:true}; pr.items.push(it);
       }else{
-        it = {n: String(m.flavor).trim(), ok:true, qty:null, dyn:true}; pr.items.push(it); // новый вкус появился строкой в таблице (при stock 0 — «нет в наличии», пока не скроешь колонкой hide)
+        it = {n: String(m.flavor).trim(), ok:true, qty:null, dyn:true, tracked:true}; pr.items.push(it); // новый вкус появился строкой в таблице (при stock 0 — «нет в наличии», пока не скроешь колонкой hide)
       }
     }
     if(m.hide) it.hidden = true;
@@ -2118,6 +2119,8 @@ function remainingQty(productId, flavorName){
     if(v !== null && v > 0) return v;                    // есть на руках
     return PRE.hasOwnProperty(k) ? Math.max(0, PRE[k]) : null; // лимит предзаказа; null — без лимита
   }
+  // позиция ведётся таблицей, а количества в ней нет (пустая клетка или предзаказ уже закончился) — значит 0
+  if(v === null && it && it.tracked) return 0;
   return v;
 }
 function isAvailable(productId, item){
@@ -3818,6 +3821,8 @@ async function syncStockFromSheet(opts){
     storeSet(preMetaStorageKey(), meta);
     applyPreorderMeta(meta);
     PRE = {}; // лимиты предзаказа целиком берутся из таблицы
+    // знімок із таблиці — єдина правда: старі значення, яких у таблиці вже немає, не залишаються (інакше застарілі цифри жили б у телефоні)
+    if(rows.length) STOCK = {};
     // 2) остатки и лимиты по строкам
     rows.forEach(row => {
       const product = PRODUCTS.find(p => p.name.trim().toLowerCase() === row.product.trim().toLowerCase());
@@ -3836,6 +3841,7 @@ async function syncStockFromSheet(opts){
     if(updated || meta.length){
       storeSet(stockStorageKey(), STOCK);
       storeSet(preStorageKey(), PRE);
+      storeSet(stockStorageKey() + '_ts', Date.now());
       if(typeof renderHome === 'function') renderHome();
       if(typeof renderCatalog === 'function') renderCatalog();
     }
@@ -3889,8 +3895,16 @@ function parseStockCsv(text){
 const cityPillBtn = document.getElementById('cityPill');
 if(cityPillBtn) cityPillBtn.addEventListener('click', () => { haptic('light'); showCityPicker(false); });
 updateCityPill();
+// Landau з'явився пізніше: клієнти, які раніше обрали KL/SB, один раз підтверджують місто (інакше бачать ціни й залишки чужого міста)
+if(CITY && REGION === 'de' && storeGet('smokeez_city_ack_v2', null) !== 1){ storeSet('smokeez_city_ack_v2', 1); showCityPicker(true); }
 if(!CITY) showCityPicker(true); // первый запуск: город нужно выбрать
-syncStockFromSheet();
+(async function(){
+  // перша спроба може не вдатися (слабкий зв'язок, Apps Script не відповів) — не залишаємо клієнта на вчорашньому знімку
+  for(const wait of [0, 3000, 8000, 20000]){
+    if(wait) await new Promise(r => setTimeout(r, wait));
+    if(await syncStockFromSheet()) return;
+  }
+})();
 loadMe();
 // Вернулся в мини-апп после паузы — подтягиваем свежие остатки (не чаще раза в 20 секунд)
 let lastVisSync = Date.now();
