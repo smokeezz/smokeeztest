@@ -1176,6 +1176,7 @@ const D = [
 ["Кайзерслаутерн","Kaiserslautern","Kaiserslautern","Kaiserslautern"],
 ["Саарбрюкен","Saarbrücken","Saarbrücken","Saarbrücken"],
 ["Ландау","Landau in der Pfalz","Landau in der Pfalz","Landau in der Pfalz"],
+["Майнц","Mainz","Mainz","Mainz"],
 ["📍 Выберите ваш город","📍 Vyber svoje mesto","📍 Wähle deine Stadt","📍 Choose your city"],
 ["📍 Город","📍 Mesto","📍 Stadt","📍 City"],
 ["От города зависят цены и наличие товаров.","Od mesta závisia ceny a dostupnosť tovaru.","Von der Stadt hängen Preise und Verfügbarkeit ab.","Prices and availability depend on the city."],
@@ -2024,6 +2025,9 @@ const CITIES = {
         price: line => (line.category === 'liquid' && /^(Vozol Prime|ElfLiq|Puffy)/i.test(line.name)) ? 11.00 : null },
   // Landau: как в Saarbrücken — Vozol / ElfLiq / Puffy по 11 € (в Kaiserslautern они 9,50 € по акции)
   ld: { key:'ld', short:'LD', region:'de', name:'Landau in der Pfalz',
+        price: line => (line.category === 'liquid' && /^(Vozol Prime|ElfLiq|Puffy)/i.test(line.name)) ? 11.00 : null },
+  // Mainz: цены как в Saarbrücken и Landau
+  mz: { key:'mz', short:'MZ', region:'de', name:'Mainz',
         price: line => (line.category === 'liquid' && /^(Vozol Prime|ElfLiq|Puffy)/i.test(line.name)) ? 11.00 : null },
   // Словакия: отдельный бот и свой прайс (см. skPrice)
   bb: { key:'bb', short:'BB', region:'sk', name:'Banská Bystrica', price:bbPrice },
