@@ -418,7 +418,7 @@ async function api(action, params, body){
   return j;
 }
 const cityName = k => (ME && ME.cityNames && ME.cityNames[k]) || String(k).toUpperCase();
-const CITY_FULL = {kl:'Kaiserslautern', sb:'Saarbrücken', ld:'Landau', bb:'Banská Bystrica', zv:'Zvolen', za:'Žilina', ba:'Bratislava'};
+const CITY_FULL = {kl:'Kaiserslautern', sb:'Saarbrücken', ld:'Landau', mz:'Mainz', bb:'Banská Bystrica', zv:'Zvolen', za:'Žilina', ba:'Bratislava'};
 
 
 // ---------- компактный выбор периода: 3 кнопки + меню «Ещё» ----------
@@ -1359,7 +1359,7 @@ function setTab(t){
   if(t === 'orders') loadOrders(); if(t === 'stats') loadStats(); if(t === 'batches') loadBatches(); if(t === 'profile') loadProfile(PROF_ID);
 }
 document.querySelectorAll('.tabs button[data-t]').forEach(b => b.addEventListener('click', () => { haptic('light'); setTab(b.dataset.t); }));
-const REG_OF = c => ['kl', 'sb', 'ld'].includes(c) ? 'de' : 'sk';
+const REG_OF = c => ['kl', 'sb', 'ld', 'mz'].includes(c) ? 'de' : 'sk';
 const REG_LABEL = {de: '🇩🇪 Германия', sk: '🇸🇰 Словакия'};
 const cityList = () => CITY ? CITY.split(',') : (ME ? ME.cities : []);
 const regionCsv = r => ME.cities.filter(c => REG_OF(c) === r).join(',');
