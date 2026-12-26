@@ -3956,5 +3956,70 @@ setTimeout(() => { syncStockFromSheet(); }, 5000);
 // Своя картинка для блока профиля: если рядом лежит profile-bg.webp — включаем её (см. CSS html.pf-img)
 (function(){ try{ var im = new Image(); im.onload = function(){ document.documentElement.classList.add('pf-img'); }; im.src = 'profile-bg.webp'; }catch(e){} })();
 </script>
+<!-- НОВОГОДНИЙ ДЕКОР: начало. Выключить: удалить весь блок. Сам отключается 11.01.2027 -->
+<style>
+  #nySnow{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:41;}
+  .ny-garland{position:absolute;left:0;right:0;top:100%;height:26px;display:flex;justify-content:space-around;pointer-events:none;opacity:var(--dim,1);}
+  .ny-garland i{position:relative;flex:1;border-bottom:1.5px solid rgba(190,170,225,.55);border-radius:0 0 50% 50%;height:8px;}
+  .ny-garland i::after{content:'';position:absolute;left:calc(50% - 4px);top:7px;width:8px;height:12px;border-radius:45% 45% 50% 50%;background:var(--c);box-shadow:0 0 10px 2px var(--c);animation:nyBlink 2.4s ease-in-out infinite;animation-delay:var(--d);}
+  @keyframes nyBlink{50%{opacity:.35;box-shadow:0 0 3px 0 var(--c);}}
+  @media (prefers-reduced-motion: reduce){.ny-garland i::after{animation:none;} #nySnow{display:none;}}
+</style>
+<script>
+(function(){
+  if(Date.now() >= new Date(2027,0,11).getTime()) return;
+  const head = document.querySelector('header.topbar');
+  if(head){
+    const g = document.createElement('div');
+    g.className = 'ny-garland'; g.setAttribute('aria-hidden','true');
+    const colors = ['#e34fef','#ffc64d','#8b5cf6','#5fd4ff'];
+    for(let i=0;i<12;i++){
+      const b = document.createElement('i');
+      b.style.setProperty('--c', colors[i%4]);
+      b.style.setProperty('--d', (i%4)*-0.6+'s');
+      g.appendChild(b);
+    }
+    head.appendChild(g);
+  }
+  if(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const c = document.createElement('canvas');
+  c.id = 'nySnow'; c.setAttribute('aria-hidden','true');
+  document.body.appendChild(c);
+  const x = c.getContext('2d');
+  let w, h, last = 0;
+  function size(){
+    const d = Math.min(window.devicePixelRatio || 1, 2);
+    w = window.innerWidth; h = window.innerHeight;
+    c.width = w*d; c.height = h*d; x.setTransform(d,0,0,d,0,0);
+  }
+  size(); addEventListener('resize', size);
+  const flakes = Array.from({length:55}, (_,i) => ({
+    x:Math.random()*w, y:Math.random()*h,
+    r: i < 7 ? 4 + Math.random()*3 : 0.8 + Math.random()*1.7,
+    v: 18 + Math.random()*30, p: Math.random()*6.28, star: i < 7
+  }));
+  function draw(t){
+    const dt = Math.min((t-last)/1000, 0.05); last = t;
+    x.clearRect(0,0,w,h);
+    x.fillStyle = x.strokeStyle = 'rgba(235,240,255,.6)';
+    x.lineWidth = 1;
+    for(const f of flakes){
+      f.y += f.v*dt; f.p += dt; f.x += Math.sin(f.p)*12*dt;
+      if(f.y > h+8){ f.y = -8; f.x = Math.random()*w; }
+      x.beginPath();
+      if(f.star){
+        for(let k=0;k<3;k++){
+          const a = f.p*0.3 + k*Math.PI/3, dx = Math.cos(a)*f.r, dy = Math.sin(a)*f.r;
+          x.moveTo(f.x-dx, f.y-dy); x.lineTo(f.x+dx, f.y+dy);
+        }
+        x.stroke();
+      } else { x.arc(f.x, f.y, f.r, 0, 6.283); x.fill(); }
+    }
+    requestAnimationFrame(draw);
+  }
+  requestAnimationFrame(draw);
+})();
+</script>
+<!-- НОВОГОДНИЙ ДЕКОР: конец -->
 </body>
 </html>
