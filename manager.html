@@ -1428,6 +1428,7 @@ async function boot(){
   const j = await api('me');
   if(!j.ok){ const d = document.createElement('div'); d.className = 'deny'; d.innerHTML = `<div><div style="font-size:2.2rem">🔒</div><h2>${esc(j.error || 'Нет доступа')}</h2><p>Открой приложение из менеджерского бота SMOKEEZ ERP. Если доступа всё равно нет — напиши администратору.</p></div>`; document.body.classList.add('denied'); document.body.appendChild(d); return; }
   ME = j.me; SKEW = j.now - Date.now();
+  document.querySelector('button[data-t="mp"]').style.display = ME.mpMod ? '' : 'none';
   $('who').textContent = (String(ME.name || '?').replace(/^[@\s]+/, '').charAt(0) || '?').toUpperCase(); $('who').title = ME.name; $('who').onclick = () => { haptic('light'); setTab('profile'); };
   if(ME.cities.length > 1){ $('cityBtn').style.display = ''; paintCity(); }
   if(ME.admin) $('finSeg').style.display = '';
