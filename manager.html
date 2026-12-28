@@ -284,12 +284,18 @@ h3,h2{text-transform:uppercase;letter-spacing:.02em}.avatar{font-style:italic}
   <div id="profBody"></div>
 </div>
 
+<div class="wrap" id="v-mp" style="display:none">
+  <div class="chips" id="mpSt"></div>
+  <div id="mpBody"></div>
+</div>
+
 <nav class="tabs">
   <div class="nav-lens" id="navLens"></div>
   <button data-t="orders" class="on"><svg viewBox="3 3 18 18"><rect x="5" y="3.5" width="14" height="17" rx="3"/><path d="M9 8.5h6M9 12.5h6M9 16.5h3.5"/></svg><span class="lbl">Заказы</span><i class="badge" id="newBadge" style="display:none"></i></button>
   <button data-t="stats"><svg viewBox="3 4.25 18 18"><path d="M4 20.5h16"/><rect x="5.5" y="11" width="3.2" height="7" rx="1"/><rect x="10.4" y="6" width="3.2" height="12" rx="1"/><rect x="15.3" y="9" width="3.2" height="9" rx="1"/></svg><span class="lbl">Учёт</span></button>
   <button data-t="batches"><svg viewBox="3 3 18 18"><path d="M12 3.5 20 7.8v8.4L12 20.5 4 16.2V7.8z"/><path d="M4 7.8 12 12l8-4.2M12 12v8.5"/></svg><span class="lbl">Поставки</span></button>
   <button data-t="profile"><svg viewBox="3 3.5 18 18"><circle cx="12" cy="8.5" r="3.6"/><path d="M5 20c.8-3.6 3.6-5.4 7-5.4s6.2 1.8 7 5.4"/></svg><span class="lbl">Профиль</span></button>
+  <button data-t="mp"><svg viewBox="3 3 18 18"><path d="M4 9.5 5.5 4.5h13L20 9.5"/><path d="M4.5 9.5h15V19a1 1 0 0 1-1 1h-13a1 1 0 0 1-1-1z"/><path d="M9.5 20v-5h5v5"/></svg><span class="lbl">Маркет</span><i class="badge" id="mpBadge" style="display:none">0</i></button>
 </nav>
 
 <div class="modal" id="batchModal"><div class="sheet">
@@ -1350,13 +1356,49 @@ bindPeriod('hPeriod', () => HPERIOD, p => HPERIOD = p, () => loadOrders());
 bindPeriod('sPeriod', () => SPERIOD, p => SPERIOD = p, () => loadStats());
 bindPeriod('pPeriod', () => PPERIOD, p => PPERIOD = p, () => loadProfile(PROF_ID));
 
+
+// ---------- Маркетплейс: модерация ----------
+let MP_ST = 'pending';
+const MP_ST_NAMES = {pending:'На проверке', active:'Активные', reserved:'Резерв', sold:'Продано', rejected:'Отклонены'};
+async function mpRefreshBadge(){
+  try{ const j = await api('mp_count'); const b = $('mpBadge'); if(!b) return; const n = (j && j.pending) || 0; b.style.display = n ? '' : 'none'; b.textContent = n; }catch(e){}
+}
+async function loadMp(){
+  $('mpSt').innerHTML = Object.keys(MP_ST_NAMES).map(k => `<span class="chip${k === MP_ST ? ' on' : ''}" data-s="${k}">${MP_ST_NAMES[k]}</span>`).join('');
+  $('mpSt').querySelectorAll('.chip').forEach(c => c.onclick = () => { MP_ST = c.dataset.s; loadMp(); });
+  $('mpBody').innerHTML = '<div class="empty">Загрузка…</div>';
+  const j = await api('mp_list', {status: MP_ST});
+  if(!j.ok){ $('mpBody').innerHTML = '<div class="empty">' + esc(j.error || 'Ошибка') + '</div>'; return; }
+  mpRefreshBadge();
+  if(!j.items.length){ $('mpBody').innerHTML = '<div class="empty">Пусто</div>'; return; }
+  $('mpBody').innerHTML = j.items.map(it => {
+    const ph = (it.photos || []).map(t => `<img src="${API}?mp=photo&t=${encodeURIComponent(t)}" style="height:110px;border-radius:10px;margin-right:6px;flex:0 0 auto" loading="lazy">`).join('');
+    const who = esc(it.user_name || '—') + (it.username ? ' @' + esc(it.username) : '');
+    let acts = '';
+    if(it.status === 'pending') acts = `<button class="btn sm" data-ok="${it.id}">✅ Одобрить</button> <button class="btn sm bad" data-no="${it.id}">❌ Отклонить</button>`;
+    else if(it.status === 'active' || it.status === 'reserved') acts = `<button class="btn sm bad" data-rm="${it.id}">🚫 Снять</button>`;
+    return `<div class="card">
+      <div style="font-weight:800">${esc(it.title)} <span style="color:var(--muted)">· ${esc(it.price)} €${it.qty > 1 ? ' × ' + esc(it.qty) : ''}</span></div>
+      <div style="font-size:.76rem;color:var(--muted);margin:3px 0">${esc(it.region === 'sk' ? 'SK' : 'DE')} · ${esc(it.city)} · ${esc(it.category || '')}${it.product ? ' · ' + esc(it.product) : ''}${it.flavor ? ' / ' + esc(it.flavor) : ''}</div>
+      ${ph ? `<div style="display:flex;overflow-x:auto;margin:8px 0">${ph}</div>` : ''}
+      <div style="white-space:pre-wrap;font-size:.84rem;margin:6px 0">${esc(it.description || '')}</div>
+      <div style="font-size:.76rem;color:var(--muted)">Продавец: ${who} · Контакт: ${esc(it.contact)}<br>Создано: ${fmtDT(it.created_at)}${it.reviewed_name ? ' · проверил: ' + esc(it.reviewed_name) : ''}${it.reject_reason ? '<br>Причина: ' + esc(it.reject_reason) : ''}${it.reserved_name ? '<br>Резерв: ' + esc(it.reserved_name) : ''}${it.sold_to_name ? '<br>Покупатель: ' + esc(it.sold_to_name) : ''}</div>
+      ${acts ? `<div style="margin-top:10px;display:flex;gap:8px">${acts}</div>` : ''}
+    </div>`;
+  }).join('');
+  const act = async (id, body, okMsg) => { const r = await api(body.decision ? 'mp_review' : 'mp_remove', {}, {id: Number(id), ...body}); if(r.ok){ toast(okMsg); loadMp(); } else toast(r.error || 'Ошибка', true); };
+  $('mpBody').querySelectorAll('[data-ok]').forEach(b => b.onclick = () => act(b.dataset.ok, {decision: 'approve'}, 'Опубликовано'));
+  $('mpBody').querySelectorAll('[data-no]').forEach(b => b.onclick = () => { const r = prompt('Причина отказа (увидит продавец):'); if(r && r.trim()) act(b.dataset.no, {decision: 'reject', reason: r.trim()}, 'Отклонено'); else if(r !== null) toast('Нужна причина', true); });
+  $('mpBody').querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { const r = prompt('Причина снятия (необязательно):'); if(r !== null) act(b.dataset.rm, {reason: (r || '').trim()}, 'Снято'); });
+}
+
 // ---------- навигация / запуск ----------
 function setTab(t){
   TAB = t;
-  ['orders', 'stats', 'batches', 'profile'].forEach(x => $('v-' + x).style.display = x === t ? '' : 'none');
+  ['orders', 'stats', 'batches', 'profile', 'mp'].forEach(x => $('v-' + x).style.display = x === t ? '' : 'none');
   document.querySelectorAll('.tabs button[data-t]').forEach(b => b.classList.toggle('on', b.dataset.t === t));
   window.scrollTo(0, 0); syncLensToActive();
-  if(t === 'orders') loadOrders(); if(t === 'stats') loadStats(); if(t === 'batches') loadBatches(); if(t === 'profile') loadProfile(PROF_ID);
+  if(t === 'orders') loadOrders(); if(t === 'stats') loadStats(); if(t === 'batches') loadBatches(); if(t === 'profile') loadProfile(PROF_ID); if(t === 'mp') loadMp();
 }
 document.querySelectorAll('.tabs button[data-t]').forEach(b => b.addEventListener('click', () => { haptic('light'); setTab(b.dataset.t); }));
 const REG_OF = c => ['kl', 'sb', 'ld', 'mz'].includes(c) ? 'de' : 'sk';
@@ -1390,8 +1432,8 @@ async function boot(){
   if(ME.cities.length > 1){ $('cityBtn').style.display = ''; paintCity(); }
   if(ME.admin) $('finSeg').style.display = '';
   paintAs();
-  setTab('orders');
-  setInterval(() => { if(document.hidden) return; if(TAB === 'orders' && VIEW === 'open' && !$('q').value) loadOrders(); }, 20000);
+  setTab('orders'); mpRefreshBadge();
+  setInterval(() => { if(document.hidden) return; if(TAB !== 'mp') mpRefreshBadge(); if(TAB === 'orders' && VIEW === 'open' && !$('q').value) loadOrders(); }, 20000);
   document.addEventListener('visibilitychange', () => { if(!document.hidden && TAB === 'orders') loadOrders(); });
 }
 
