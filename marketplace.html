@@ -407,7 +407,7 @@
   }
   nav.bottom-nav button[data-view="home"] .ic{ -webkit-mask-image:url('home.png'); mask-image:url('home.png'); }
   nav.bottom-nav button[data-view="catalog"] .ic{ -webkit-mask-image:url('catalog.png'); mask-image:url('catalog.png'); }
-  nav.bottom-nav button[data-view="favorites"] .ic{ -webkit-mask-image:url('favorite.png'); mask-image:url('favorite.png'); }
+  nav.bottom-nav button[data-view="favs"] .ic{ -webkit-mask-image:url('favorite.png'); mask-image:url('favorite.png'); }
   nav.bottom-nav button[data-view="cart"] .ic{ -webkit-mask-image:url('cart.png'); mask-image:url('cart.png'); }
   nav.bottom-nav button[data-view="profile"] .ic{ -webkit-mask-image:url('profile.png'); mask-image:url('profile.png'); }
   nav.bottom-nav button.active{color:var(--text);}
@@ -735,7 +735,7 @@ function tphoto(tok, thumb){ return API + '?mp=photo&t=' + encodeURIComponent(to
 /* ---------- каталог оригинального мини-аппа ---------- */
 var CATS = [
   {k:'liquid', l:'Жидкости'}, {k:'pod', l:'POD-системы'}, {k:'cartridge', l:'Картриджи'},
-  {k:'disposable', l:'Одноразки'}, {k:'snus', l:'Снюс'}, {k:'other', l:'Другое'}
+  {k:'disposable', l:'Одноразки'}, {k:'other', l:'Другое'}
 ];
 var CATLBL = {}; CATS.forEach(function(c){ CATLBL[c.k] = c.l; });
 var PBYNAME = {}; (window.CATALOG || []).forEach(function(p){ PBYNAME[p.n] = p; });
@@ -797,11 +797,12 @@ function badgeFor(it){
   if(it.status === 'rejected') return '<span class="mp-badge no">Отклонено</span>';
   return '';
 }
+function sellerStars(it){ return it.ratings ? '★ ' + Number(it.rating).toFixed(1).replace('.', ',') + ' (' + it.ratings + ')' : ''; }
 function cardHtml(it){
   return '<div class="mp-card" data-id="' + it.id + '"><div class="mp-ph">' + thumbHtml(it) + badgeFor(it) +
     '<button class="mp-heart' + (it.fav ? ' on' : '') + '" data-fav="' + it.id + '" aria-label="В избранное">' + (it.fav ? '♥' : '♡') + '</button></div>' +
     '<div class="mp-info"><div class="mp-price">' + eur(it.price) + '</div><div class="mp-title">' + esc(it.title) + '</div>' +
-    '<div class="mp-meta">📍 ' + esc(it.city || '—') + ' · ' + ago(it.created_at) + '</div></div></div>';
+    '<div class="mp-meta">📍 ' + esc(it.city || '—') + ' · ' + ago(it.created_at) + '</div>' + (it.ratings ? '<div class="mp-meta">Продавец ' + sellerStars(it) + '</div>' : '') + '</div></div>';
 }
 function bindGrid(el){
   el.addEventListener('click', function(e){
@@ -895,7 +896,7 @@ function paintDetail(){
     st === 'rejected' ? '<div class="mp-badge no" style="position:static;display:inline-block;margin-bottom:6px">Отклонено</div>' : '';
   var kv = [['Город', it.city || '—'], ['Страна', it.region === 'sk' ? 'Словакия' : 'Германия'], ['Количество', (it.qty || 1) + ' шт'], ['Категория', CATLBL[it.category] || '—']];
   if(it.product) kv.splice(3, 0, ['Товар', it.product + (it.flavor ? ' · ' + it.flavor : '')]);
-  kv.push(['Продавец', it.seller || '—'], ['Опубликовано', ago(it.created_at)]);
+  kv.push(['Продавец', it.seller || '—'], ['Рейтинг', sellerStars(it) || 'Пока нет оценок'], ['Опубликовано', ago(it.created_at)]);
   var contact = it.contact ? '<div class="dt-box"><div class="flabel">Контакты продавца</div><div style="font-weight:700;word-break:break-all">' + esc(it.contact) + '</div><div class="frow fgap">' +
     (/^@?[A-Za-z0-9_]{4,32}$/.test(it.contact.trim()) ? '<button class="btn btn-primary sm" id="dtTg">Написать в Telegram</button>' : '') +
     '<button class="btn btn-ghost sm" id="dtCopy">Скопировать</button></div></div>' : '';
@@ -994,6 +995,10 @@ function rowHtml(it, mode){
   if(mode === 'bought') sub = '<div class="rs">Куплено ' + ago(it.sold_at) + ' · продавец: ' + esc(it.seller || '—') + '</div>';
   if(mode === 'sold') sub = '<div class="rs">Продано ' + ago(it.sold_at) + (it.sold_to_name ? ' · ' + esc(it.sold_to_name) : '') + '</div>';
   var acts = '';
+  if(mode === 'bought'){
+    if(it.myStars) sub += '<div class="rs">Твоя оценка: ' + '★'.repeat(it.myStars) + '☆'.repeat(5 - it.myStars) + '</div>';
+    else { sub += '<div class="rs">Оцени продавца:</div>'; acts = [1,2,3,4,5].map(function(n){ return '<button class="btn btn-ghost sm" data-a="rate" data-n="' + n + '" data-id="' + it.id + '" aria-label="Оценка ' + n + ' из 5">' + n + '★</button>'; }).join(''); }
+  }
   if(mode === 'mine'){
     if(it.status === 'active') acts = '<button class="btn btn-ghost sm" data-a="edit" data-id="' + it.id + '">Изменить</button><button class="btn danger sm" data-a="del" data-id="' + it.id + '">Удалить</button>';
     if(it.status === 'pending') acts = '<button class="btn btn-ghost sm" data-a="edit" data-id="' + it.id + '">Изменить</button><button class="btn danger sm" data-a="del" data-id="' + it.id + '">Удалить</button>';
@@ -1015,6 +1020,7 @@ $('pList').addEventListener('click', function(e){
   var b = e.target.closest('[data-a]'); if(!b) return;
   var id = Number(b.dataset.id), a = b.dataset.a;
   if(a === 'open') return openDetail(id);
+  if(a === 'rate'){ var n = Number(b.dataset.n); confirmBox('Поставить ' + n + ' из 5?', 'Оценку нельзя изменить.', 'Оценить', function(){ act(b, 'rate', {id: id, stars: n}, 'Спасибо за оценку', loadProfile); }); return; }
   if(a === 'edit'){ api('get&id=' + id).then(function(r){ if(!r.ok) return toast(r.error || 'Ошибка'); editing = r.item; go('add'); }); return; }
   if(a === 'del') confirmBox('Удалить объявление?', 'Это действие нельзя отменить.', 'Удалить', function(){ act(b, 'remove', {id: id}, 'Удалено', loadProfile); });
 });
